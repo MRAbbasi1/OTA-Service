@@ -5,8 +5,11 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.db.models import UpdateAttempt, UpdateAttemptStatus
 from app.storage.base import StorageUnavailableError
 
 CODE = "bcs-controller-v1"
@@ -231,13 +234,30 @@ class TestFirmwareUpload:
         assert different.status_code == 409
 
     def test_purge_retries_partial_storage_failure_and_reserves_published_version(
-        self, client, device_type, fake_storage, monkeypatch
+        self, client, device_type, fake_storage, monkeypatch, engine
     ):
         release = upload(client, device_type, manifest_bytes=manifest_payload()).json()
         path = f"/api/v1/admin/firmware/releases/{release['id']}"
         assert client.delete(path).json()["detail"]["code"] == "release_purge_requires_archive"
         assert client.post(f"{path}/publish").status_code == 200
         assert client.post(f"{path}/archive").status_code == 200
+
+        registration = client.post(
+            "/api/v1/admin/devices",
+            json={"device_type_id": device_type["id"], "serial_number": 10444},
+        )
+        assert registration.status_code == 201
+        device_id = registration.json()["id"]
+        with Session(engine) as session:
+            session.add(
+                UpdateAttempt(
+                    device_id=device_id,
+                    release_id=release["id"],
+                    status=UpdateAttemptStatus.DOWNLOAD_SERVED,
+                    to_version=VERSION,
+                )
+            )
+            session.commit()
 
         def fail_on_binary(key):
             if key.endswith(".bin"):
@@ -252,6 +272,12 @@ class TestFirmwareUpload:
         restore = client.post(f"{path}/restore")
         assert restore.json()["detail"]["code"] == "release_purge_in_progress"
         assert client.delete(path).status_code == 204
+        with Session(engine) as session:
+            attempt = session.scalars(
+                select(UpdateAttempt).where(UpdateAttempt.device_id == device_id)
+            ).one()
+            assert attempt.release_id is None
+            assert attempt.to_version == VERSION
         assert not fake_storage.objects
         assert client.get(path).status_code == 404
         assert upload(client, device_type, manifest_bytes=manifest_payload()).status_code == 409

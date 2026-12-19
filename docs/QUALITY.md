@@ -1,5 +1,12 @@
 # Quality and Verification Standard
 
+## Permanent deletion follow-up
+
+The complete PostgreSQL and MinIO suite passed with 531 tests. Regression
+coverage checks release removal with retained OTA attempts, preservation of
+the version, and explicit inactive-device cleanup of dependent rows. All
+three controlled-backend browser tests passed against the paired dashboard.
+
 ## Administrative resource control
 
 The full isolated PostgreSQL and MinIO suite passed with 530 tests, including

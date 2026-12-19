@@ -12,9 +12,9 @@ This document defines allowed administrative operations and data-safety rules. P
 | Resource         | Create                      | Editable fields                                                                              | Lifecycle operations                                     | Removal rule                                                                               |
 | ---------------- | --------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Device type | Yes | Name, description, hardware revision, and unreferenced path fields | Activate, deactivate | Delete when no device, release, or policy references the type. |
-| Device | Yes | Identity through audited safety checks, operational metadata separately | Activate, disable, retire, restore, control OTA access | Permanently delete a provisioned or retired device after clearing linked policies, completed communications, and OTA attempts. Owned token rows are deleted with it. |
+| Device | Yes | Identity through audited safety checks, operational metadata separately | Activate, disable, retire, restore, control OTA access | Permanently delete a provisioned, disabled, or retired device and its tokens. The confirmed related-record option also removes its device-specific policies, linked exchanges, and OTA attempts. |
 | Device token | Issue | None | Rotate, revoke | Deleted with the owning device. |
-| Firmware release | Binary and signed manifest | Display name and release notes | Validate, draft, publish, deprecate, archive, restore to draft | Permanently delete an archived release with no OTA attempts. Remove the binary, manifest, and their object versions. Reserve any formerly published version at that type and platform. |
+| Firmware release | Binary and signed manifest | Display name and release notes | Validate, draft, publish, deprecate, archive, restore to draft | Permanently delete an archived release and its binary, manifest, and object versions. OTA attempts retain the recorded version. Reserve any formerly published version at that type and platform. |
 | Update policy | Yes | Name, description, bounds, priority, window before archival | Activate, deactivate, archive, restore to inactive | Permanently delete an archived policy. |
 | Administrator | Yes | Role, active status, own password | Activate, deactivate | Permanently delete a disabled account. The last active super administrator remains protected. |
 | OTA attempt, device exchange, audit event | Service-created | None | None | Explicit, audited cleanup before a UTC cutoff. Device exchanges must have completed. |
@@ -41,8 +41,8 @@ own lifecycle. See [device communications](DEVICE-COMMUNICATIONS.md).
 
 - Every mutation requires a named capability and an audit event.
 - High-impact actions require confirmation containing the target and effect.
-- Collection and detail responses expose server-evaluated eligibility for guarded identity and permanent-deletion actions. Clients hide ineligible actions; mutation endpoints repeat the checks to prevent stale-state races.
-- Require a dedicated capability for each purge and preserve references until the operator explicitly clears them. New purge capabilities are granted to super administrators.
+- Collection and detail responses expose server-evaluated eligibility for guarded identity and permanent-deletion actions. Clients show the prerequisite for an authorized deletion. Mutation endpoints repeat checks against the current server state.
+- Require a dedicated capability for each purge. Device purge with related records also requires log and policy purge capabilities. Type deletion requires removing all catalog references first.
 - Firmware deletion stays in progress if object storage fails. Retry the same archived release to finish. Restoration and publication are blocked once deletion begins.
 - Archiving a policy disables it and retains its definition. Restoration leaves it inactive for review.
 - A token is issued once, displayed once, hashed at rest, and changed only by rotation.

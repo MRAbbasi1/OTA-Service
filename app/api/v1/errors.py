@@ -29,6 +29,7 @@ ERROR_STATUS: dict[str, int] = {
     "invalid_mac": UNPROCESSABLE,
     "device_not_found": status.HTTP_404_NOT_FOUND,
     "device_identity_locked": status.HTTP_409_CONFLICT,
+    "device_purge_requires_inactive": status.HTTP_409_CONFLICT,
     "device_has_dependencies": status.HTTP_409_CONFLICT,
     "invalid_device_transition": status.HTTP_409_CONFLICT,
     "token_not_found": status.HTTP_404_NOT_FOUND,
@@ -52,7 +53,6 @@ ERROR_STATUS: dict[str, int] = {
     "manifest_url_too_long": UNPROCESSABLE,
     "invalid_release_transition": status.HTTP_409_CONFLICT,
     "release_purge_requires_archive": status.HTTP_409_CONFLICT,
-    "release_has_update_attempts": status.HTTP_409_CONFLICT,
     "release_purge_in_progress": status.HTTP_409_CONFLICT,
     "policy_purge_requires_archive": status.HTTP_409_CONFLICT,
     # Update policy

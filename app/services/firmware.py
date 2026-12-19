@@ -27,7 +27,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import asc, desc, func, or_, select
+from sqlalchemy import asc, desc, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.models import (
@@ -470,7 +470,6 @@ class FirmwareService:
         release = self.get_release(release_id, lock=True)
         if release.status is not FirmwareReleaseStatus.ARCHIVED:
             raise DomainError("release_purge_requires_archive")
-        self._assert_no_update_attempts(release_id)
 
         if release.purge_started_at is None:
             release.purge_started_at = datetime.now(UTC)
@@ -485,7 +484,6 @@ class FirmwareService:
             # Keep the phase marker durable so that partial object removal
             # can be retried without allowing restoration or publication.
             release = self.get_release(release_id, lock=True)
-            self._assert_no_update_attempts(release_id)
 
         artifact, manifest = release.artifact, release.manifest
         if artifact is not None and artifact.storage_bucket != self._bucket:
@@ -513,21 +511,20 @@ class FirmwareService:
             release_id,
             {"version": release.version, "device_type_code": device_type.code},
         )
+        # Preserve OTA outcomes and their version text after the live release goes away.
+        self._session.execute(
+            update(UpdateAttempt)
+            .where(UpdateAttempt.release_id == release_id)
+            .values(
+                release_id=None, to_version=func.coalesce(UpdateAttempt.to_version, release.version)
+            )
+        )
         # The manifest references both the release and artifact.
         if manifest is not None:
             release.manifest = None
             self._session.flush()
         self._session.delete(release)
         self._session.commit()
-
-    def _assert_no_update_attempts(self, release_id: int) -> None:
-        if (
-            self._session.scalar(
-                select(UpdateAttempt.id).where(UpdateAttempt.release_id == release_id).limit(1)
-            )
-            is not None
-        ):
-            raise DomainError("release_has_update_attempts")
 
     # --- internals ----------------------------------------------------------------
 

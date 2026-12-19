@@ -41,11 +41,13 @@ from app.api.v1.security import (
     DeviceTypesCreate,
     DeviceTypesDelete,
     DeviceTypesUpdate,
+    insufficient_capability,
 )
 from app.core.config import Settings
 from app.db.models import Device, DeviceStatus, DeviceType
 from app.domain.errors import DomainError
 from app.domain.manifest import ManifestVerifier
+from app.domain.rbac import Capability, has_capability
 from app.domain.update_path import firmware_url, firmware_url_template, manifest_url
 from app.services.audit import AuditService
 from app.services.device_tokens import DeviceTokenService
@@ -358,16 +360,25 @@ def update_device_identity(
 def purge_unused_device(
     device_id: int,
     admin: DevicesPurge,
+    include_related: bool = Query(default=False),
     session: Session = Depends(get_session),
 ) -> dict[str, str]:
-    """Delete a provisioned or retired device and its tokens when dependencies are absent."""
+    """Delete an inactive device, optionally removing registered dependents."""
+    if include_related:
+        for capability in (Capability.LOGS_PURGE, Capability.POLICIES_PURGE):
+            if not has_capability(admin.role, capability):
+                raise insufficient_capability(capability)
     try:
-        device = DeviceService(session).purge(device_id)
+        device = DeviceService(session).purge(device_id, include_related=include_related)
     except DomainError as exc:
         session.rollback()
         raise_domain_error(exc)
     AuditService(session).record(
-        admin.email, "device_purged", "device", device_id, {"serial_number": device.serial_number}
+        admin.email,
+        "device_purged",
+        "device",
+        device_id,
+        {"serial_number": device.serial_number, "include_related": include_related},
     )
     session.commit()
     return {"status": "deleted"}

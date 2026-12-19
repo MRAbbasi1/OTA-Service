@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import cast
 
-from sqlalchemy import String, asc, desc, func, or_, select
+from sqlalchemy import String, asc, delete, desc, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.db.models import (
@@ -34,7 +34,7 @@ def normalize_mac(mac: str) -> str:
     return ":".join(cleaned[i : i + 2] for i in range(0, 12, 2))
 
 
-PURGEABLE_DEVICE_STATUSES = (DeviceStatus.PROVISIONED, DeviceStatus.RETIRED)
+PURGEABLE_DEVICE_STATUSES = (DeviceStatus.PROVISIONED, DeviceStatus.DISABLED, DeviceStatus.RETIRED)
 
 
 class DeviceService:
@@ -289,12 +289,18 @@ class DeviceService:
         self._session.flush()
         return device
 
-    def purge(self, device_id: int) -> Device:
-        """Remove a provisioned or retired device and its owned credentials."""
+    def purge(self, device_id: int, *, include_related: bool = False) -> Device:
+        """Remove an inactive device and its credentials under one database transaction."""
         device = self.get(device_id, lock=True)
-        if device.status not in PURGEABLE_DEVICE_STATUSES or self._device_has_purge_blockers(
-            device_id
-        ):
+        if device.status not in PURGEABLE_DEVICE_STATUSES:
+            raise DeviceError("device_purge_requires_inactive")
+        if include_related:
+            self._session.execute(delete(UpdatePolicy).where(UpdatePolicy.device_id == device_id))
+            self._session.execute(
+                delete(DeviceCommunication).where(DeviceCommunication.device_id == device_id)
+            )
+            self._session.execute(delete(UpdateAttempt).where(UpdateAttempt.device_id == device_id))
+        elif self._device_has_purge_blockers(device_id):
             raise DeviceError("device_has_dependencies")
         self._session.delete(device)
         self._session.flush()

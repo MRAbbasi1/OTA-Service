@@ -280,7 +280,8 @@ endpoint, bucket credentials, SDK error, or stack trace.
 remains immutable. `DELETE /api/v1/admin/firmware/releases/{id}` requires an
 archived release and `firmware:purge`. It returns `204` after database and
 object cleanup. `purge_started` identifies interrupted deletion that can be
-retried.
+retried. OTA attempts retain their recorded versions and lose the removed
+release reference.
 
 ---
 
@@ -353,6 +354,11 @@ a separate conflict-checked action. Repeating archive is idempotent; restoring a
 non-archived policy returns `409 policy_not_archived`.
 `DELETE /api/v1/admin/policies/{id}/purge` physically removes the archived
 definition with `policies:purge`. The administrative archive route stays valid.
+
+`DELETE /api/v1/admin/devices/{id}` accepts a provisioned, disabled, or retired
+device. Pass `include_related=true` with device, policy and log purge capabilities
+to remove the device's own policies, linked exchanges, and OTA attempts in the
+same transaction. The default continues to reject retained dependencies.
 
 `DELETE /api/v1/admin/admins/{id}` deletes a disabled account with
 `admins:purge`. `POST /api/v1/admin/retention/{source}/purge` requires

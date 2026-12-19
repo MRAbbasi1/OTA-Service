@@ -20,6 +20,7 @@ SAFE_FIELDS = frozenset(
         "release_id",
         "cutoff_at",
         "deleted_count",
+        "include_related",
         "serial_number",
         "size",
         "md5",

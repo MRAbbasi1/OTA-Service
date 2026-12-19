@@ -227,9 +227,10 @@ storage key
 The display name and release notes remain editable after publication. These
 fields do not affect the binary, signed manifest, or delivery path.
 
-A super administrator can permanently delete an archived release after clearing
-linked OTA attempts. Delete removes the binary and manifest from MinIO, including
-object versions, before removing the database records. If storage cleanup is
+A super administrator can permanently delete an archived release. Delete removes
+the binary and manifest from MinIO, including object versions, before removing
+the database records. OTA attempts remain with their version text and a cleared
+release reference. If storage cleanup is
 interrupted, retry deletion from the same release. A release pending deletion
 cannot be restored. Its previously published version stays reserved so stale
 manifest URLs cannot point to replacement content.

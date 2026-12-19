@@ -293,6 +293,43 @@ class TestDevices:
             ).scalar_one()
         assert token_count == 0
 
+    def test_confirmed_device_removal_clears_device_scope_dependencies(
+        self, client: TestClient, device: dict, engine: Engine
+    ) -> None:
+        device_id = device["id"]
+        path = f"/api/v1/admin/devices/{device_id}"
+        policy = client.post(
+            "/api/v1/admin/policies",
+            json={
+                "name": "Device only",
+                "scope": "device",
+                "device_id": device_id,
+                "policy_type": "disable",
+            },
+        )
+        assert policy.status_code == 201
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "INSERT INTO update_attempts (device_id, status) VALUES (%s, 'download_served')",
+                (device_id,),
+            )
+        assert client.post(f"{path}/status", json={"status": "active"}).status_code == 200
+        active = client.delete(path, params={"include_related": "true"})
+        assert active.status_code == 409
+        assert active.json()["detail"]["code"] == "device_purge_requires_inactive"
+        assert client.post(f"{path}/status", json={"status": "disabled"}).status_code == 200
+        assert client.delete(path).status_code == 409
+        assert client.delete(path, params={"include_related": "true"}).status_code == 200
+        assert client.get(path).status_code == 404
+        assert client.get(f"/api/v1/admin/policies/{policy.json()['id']}").status_code == 404
+        with engine.begin() as connection:
+            assert (
+                connection.exec_driver_sql(
+                    "SELECT count(*) FROM update_attempts WHERE device_id = %s", (device_id,)
+                ).scalar_one()
+                == 0
+            )
+
     def test_database_delete_cascades_owned_tokens(
         self, client: TestClient, device: dict, engine: Engine
     ) -> None:

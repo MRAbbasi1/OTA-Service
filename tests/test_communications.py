@@ -353,7 +353,9 @@ def test_receipts_survive_unfinished_process_and_block_purge(client):
     client.get(PATH, headers=headers(device))
     detail = client.get(f"/api/v1/admin/devices/{device['id']}").json()
     assert not detail["can_purge"]
-    assert client.delete(f"/api/v1/admin/devices/{device['id']}").status_code == 409
+    path = f"/api/v1/admin/devices/{device['id']}"
+    assert client.delete(path).status_code == 409
+    assert client.delete(path, params={"include_related": "true"}).status_code == 200
 
 
 def test_shared_csv_export_neutralizes_formulas_without_changing_json():
