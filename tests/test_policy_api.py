@@ -61,6 +61,16 @@ def create_policy(client: TestClient, **fields: Any) -> dict:
     return response.json()
 
 
+def test_only_archived_policies_can_be_permanently_deleted(client: TestClient) -> None:
+    policy = create_policy(client)
+    path = f"/api/v1/admin/policies/{policy['id']}"
+    assert client.delete(f"{path}/purge").status_code == 409
+    assert client.delete(path).json()["status"] == "archived"
+    assert client.get(path).status_code == 200
+    assert client.delete(f"{path}/purge").status_code == 204
+    assert client.get(path).status_code == 404
+
+
 def pin(client: TestClient, version: str, **fields: Any) -> dict:
     return create_policy(client, policy_type="pin", target_version=version, **fields)
 

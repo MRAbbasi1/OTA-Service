@@ -59,7 +59,7 @@ OTA-Service controls which authenticated device may receive which signed firmwar
 | Client-certificate OTA authentication | The device contract uses application headers and one-way TLS                                                             |
 | Forced server-initiated updates       | The device polls; the current contract has no push channel                                                               |
 | Installation-success claims           | The device sends no post-boot confirmation                                                                               |
-| Arbitrary hard deletion               | Identity, release, and audit history must remain traceable                                                               |
+| Unrestricted hard deletion            | Authorized operators can purge eligible resources and bounded history under RESOURCE-RULES.md                                                               |
 | Generic custom-role builder           | Fixed role bundles satisfy the current organizational model; action-level capabilities remain the authorization boundary |
 
 ## Open Questions

@@ -287,6 +287,8 @@ class FirmwareRelease(Base):
     created_by: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    purge_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    upload_id: Mapped[str | None] = mapped_column(String(36))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="now()")
 
     device_type: Mapped[DeviceType] = relationship(back_populates="releases")
@@ -296,6 +298,16 @@ class FirmwareRelease(Base):
     manifest: Mapped[FirmwareManifest | None] = relationship(
         back_populates="release", uselist=False, cascade="all, delete-orphan"
     )
+
+
+class RetiredFirmwareVersion(Base):
+    """Reserve a previously published delivery path after its release is gone."""
+
+    __tablename__ = "retired_firmware_versions"
+
+    device_type_code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    platform: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[str] = mapped_column(String(15), primary_key=True)
 
 
 class FirmwareArtifact(Base):
@@ -357,7 +369,7 @@ class UpdateAttempt(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     device_id: Mapped[int] = mapped_column(ForeignKey("devices.id"), index=True)
     release_id: Mapped[int | None] = mapped_column(
-        ForeignKey("firmware_releases.id"), nullable=True
+        ForeignKey("firmware_releases.id"), nullable=True, index=True
     )
     from_version: Mapped[str | None] = mapped_column(String(15))
     from_version_source: Mapped[str | None] = mapped_column(String(16))

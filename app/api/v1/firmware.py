@@ -12,6 +12,7 @@ Rejection codes are defined in `docs/16-update-path-and-publication.md` §8.
 from __future__ import annotations
 
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
@@ -34,6 +35,7 @@ from app.api.v1.schemas import (
 )
 from app.api.v1.security import (
     FirmwareChangeLifecycle,
+    FirmwarePurge,
     FirmwareRead,
     FirmwareUpdateMetadata,
     FirmwareUpload,
@@ -72,6 +74,7 @@ def _release_read(release: FirmwareRelease, settings: Settings) -> FirmwareRelea
     platform = release.device_type.platform
     return FirmwareReleaseRead(
         id=release.id,
+        purge_started=release.purge_started_at is not None,
         device_type_id=release.device_type_id,
         device_type_code=code,
         platform=platform,
@@ -137,6 +140,7 @@ def create_release(
     artifact: Annotated[UploadFile, File()],
     manifest: Annotated[UploadFile, File()],
     admin: FirmwareUpload,
+    upload_id: Annotated[UUID | None, Form()] = None,
     name: Annotated[str | None, Form(max_length=128)] = None,
     release_notes: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
@@ -157,6 +161,7 @@ def create_release(
             name=name,
             release_notes=release_notes,
             created_by=admin.email,
+            upload_id=str(upload_id) if upload_id else None,
         )
     except DomainError as exc:
         session.rollback()
@@ -273,7 +278,7 @@ def _transition(
 ) -> FirmwareReleaseDetail:
     service = _service(session, storage, settings, verifier)
     try:
-        previous_status = service.get_release(release_id).status.value
+        previous_status = service.get_release(release_id, lock=True).status.value
         release = getattr(service, action)(release_id)
     except DomainError as exc:
         session.rollback()
@@ -396,3 +401,19 @@ def restore_release(
         settings,
         verifier,
     )
+
+
+@router.delete("/releases/{release_id}", status_code=status.HTTP_204_NO_CONTENT)
+def purge_release(
+    release_id: int,
+    admin: FirmwarePurge,
+    session: Session = Depends(get_session),
+    storage: ObjectStorage = Depends(get_storage),
+    settings: Settings = Depends(get_settings),
+    verifier: ManifestVerifier | None = Depends(get_manifest_verifier),
+) -> None:
+    try:
+        _service(session, storage, settings, verifier).purge_release(release_id, admin.email)
+    except DomainError as exc:
+        session.rollback()
+        raise_domain_error(exc)

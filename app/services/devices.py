@@ -34,6 +34,9 @@ def normalize_mac(mac: str) -> str:
     return ":".join(cleaned[i : i + 2] for i in range(0, 12, 2))
 
 
+PURGEABLE_DEVICE_STATUSES = (DeviceStatus.PROVISIONED, DeviceStatus.RETIRED)
+
+
 class DeviceService:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -110,14 +113,14 @@ class DeviceService:
         ).scalars()
         return list(rows), int(total)
 
-    def get_type(self, type_id: int) -> DeviceType:
-        device_type = self._session.get(DeviceType, type_id)
+    def get_type(self, type_id: int, *, lock: bool = False) -> DeviceType:
+        device_type = self._session.get(DeviceType, type_id, with_for_update=lock)
         if device_type is None:
             raise DeviceError("device_type_not_found")
         return device_type
 
     def update_type(self, type_id: int, changes: dict[str, object]) -> DeviceType:
-        device_type = self.get_type(type_id)
+        device_type = self.get_type(type_id, lock=True)
         identity_changed = any(
             field in changes and changes[field] != getattr(device_type, field)
             for field in ("code", "platform")
@@ -142,13 +145,13 @@ class DeviceService:
         return device_type
 
     def set_type_active(self, type_id: int, is_active: bool) -> DeviceType:
-        device_type = self.get_type(type_id)
+        device_type = self.get_type(type_id, lock=True)
         device_type.is_active = is_active
         self._session.flush()
         return device_type
 
     def delete_type(self, type_id: int) -> None:
-        device_type = self.get_type(type_id)
+        device_type = self.get_type(type_id, lock=True)
         if self._type_has_dependencies(type_id):
             raise DeviceError("device_type_has_dependencies")
         self._session.delete(device_type)
@@ -225,14 +228,14 @@ class DeviceService:
         self._session.flush()
         return device
 
-    def get(self, device_id: int) -> Device:
-        device = self._session.get(Device, device_id)
+    def get(self, device_id: int, *, lock: bool = False) -> Device:
+        device = self._session.get(Device, device_id, with_for_update=lock)
         if device is None:
             raise DeviceError("device_not_found")
         return device
 
     def set_status(self, device_id: int, status: DeviceStatus) -> Device:
-        device = self.get(device_id)
+        device = self.get(device_id, lock=True)
         allowed = {
             DeviceStatus.PROVISIONED: {
                 DeviceStatus.ACTIVE,
@@ -286,20 +289,22 @@ class DeviceService:
         self._session.flush()
         return device
 
-    def purge(self, device_id: int) -> None:
-        """Remove a mistaken enrollment and its owned token credentials."""
-        device = self.get(device_id)
-        if device.status is not DeviceStatus.PROVISIONED or self._device_has_purge_blockers(
+    def purge(self, device_id: int) -> Device:
+        """Remove a provisioned or retired device and its owned credentials."""
+        device = self.get(device_id, lock=True)
+        if device.status not in PURGEABLE_DEVICE_STATUSES or self._device_has_purge_blockers(
             device_id
         ):
             raise DeviceError("device_has_dependencies")
         self._session.delete(device)
         self._session.flush()
+        return device
 
     def device_action_eligibility(self, devices: list[Device]) -> dict[int, tuple[bool, bool]]:
         """Return ``can_update_identity`` and ``can_purge`` for each device."""
         provisioned = {device.id for device in devices if device.status is DeviceStatus.PROVISIONED}
-        if not provisioned:
+        purgeable = {device.id for device in devices if device.status in PURGEABLE_DEVICE_STATUSES}
+        if not purgeable:
             return {device.id: (False, False) for device in devices}
 
         token_ids = set(
@@ -309,18 +314,18 @@ class DeviceService:
         )
         attempt_ids = set(
             self._session.execute(
-                select(UpdateAttempt.device_id).where(UpdateAttempt.device_id.in_(provisioned))
+                select(UpdateAttempt.device_id).where(UpdateAttempt.device_id.in_(purgeable))
             ).scalars()
         )
         policy_ids = set(
             self._session.execute(
-                select(UpdatePolicy.device_id).where(UpdatePolicy.device_id.in_(provisioned))
+                select(UpdatePolicy.device_id).where(UpdatePolicy.device_id.in_(purgeable))
             ).scalars()
         )
         communication_ids = set(
             self._session.scalars(
                 select(DeviceCommunication.device_id).where(
-                    DeviceCommunication.device_id.in_(provisioned)
+                    DeviceCommunication.device_id.in_(purgeable)
                 )
             )
         )
@@ -329,7 +334,7 @@ class DeviceService:
         return {
             device.id: (
                 device.id in provisioned and device.id not in history,
-                device.id in provisioned and device.id not in purge_blockers,
+                device.id in purgeable and device.id not in purge_blockers,
             )
             for device in devices
         }

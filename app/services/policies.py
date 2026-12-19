@@ -99,7 +99,7 @@ class PolicyService:
         policy, and rewriting it in place would silently re-interpret every
         decision it has already explained.
         """
-        policy = self.get(policy_id)
+        policy = self.get(policy_id, lock=True)
         self._assert_not_archived(policy)
         immutable = {"scope", "policy_type", "device_type_id", "device_id"}
         if immutable & set(changes):
@@ -131,7 +131,7 @@ class PolicyService:
         return policy
 
     def set_active(self, policy_id: int, is_active: bool) -> UpdatePolicy:
-        policy = self.get(policy_id)
+        policy = self.get(policy_id, lock=True)
         self._assert_not_archived(policy)
         if is_active:
             self._assert_no_conflict(
@@ -149,7 +149,7 @@ class PolicyService:
 
     def archive(self, policy_id: int) -> UpdatePolicy:
         """Deactivate and retain a policy so past audit references stay meaningful."""
-        policy = self.get(policy_id)
+        policy = self.get(policy_id, lock=True)
         if policy.archived_at is not None:
             return policy
         policy.is_active = False
@@ -159,7 +159,7 @@ class PolicyService:
 
     def restore(self, policy_id: int) -> UpdatePolicy:
         """Return an archived policy to an inactive, reviewable state."""
-        policy = self.get(policy_id)
+        policy = self.get(policy_id, lock=True)
         if policy.archived_at is None:
             raise DomainError("policy_not_archived")
         policy.archived_at = None
@@ -167,10 +167,18 @@ class PolicyService:
         self._session.flush()
         return policy
 
+    def purge(self, policy_id: int) -> UpdatePolicy:
+        policy = self.get(policy_id, lock=True)
+        if policy.archived_at is None:
+            raise DomainError("policy_purge_requires_archive")
+        self._session.delete(policy)
+        self._session.flush()
+        return policy
+
     # --- reads --------------------------------------------------------------------
 
-    def get(self, policy_id: int) -> UpdatePolicy:
-        policy = self._session.get(UpdatePolicy, policy_id)
+    def get(self, policy_id: int, *, lock: bool = False) -> UpdatePolicy:
+        policy = self._session.get(UpdatePolicy, policy_id, with_for_update=lock)
         if policy is None:
             raise DomainError("policy_not_found")
         return policy

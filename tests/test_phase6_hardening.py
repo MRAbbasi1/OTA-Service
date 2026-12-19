@@ -41,7 +41,7 @@ class FailingStorage:
     def get_bytes(self, object_name: str) -> bytes:
         raise RuntimeError("storage read failed")
 
-    def remove(self, object_name: str) -> None:
+    def purge(self, object_name: str) -> None:
         self.removed.append(object_name)
         self.objects.pop(object_name, None)
 

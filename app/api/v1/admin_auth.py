@@ -35,6 +35,7 @@ from app.api.v1.security import (
     AdminsChangeStatus,
     AdminsCreate,
     AdminsManage,
+    AdminsPurge,
     Authenticated,
     clear_session_cookies,
     enforce_csrf,
@@ -279,3 +280,22 @@ def set_admin_role(
     )
     session.commit()
     return admin_read(updated)
+
+
+@admins_router.delete("/{admin_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_admin(
+    admin_id: int, actor: AdminsPurge, session: Session = Depends(get_session)
+) -> None:
+    try:
+        removed = AdminUserService(session).purge(admin_id)
+    except DomainError as exc:
+        session.rollback()
+        raise_domain_error(exc)
+    AuditService(session).record(
+        actor.email,
+        "admin_purged",
+        "admin_user",
+        admin_id,
+        {"role": removed.role.value, "email": removed.email},
+    )
+    session.commit()

@@ -446,6 +446,7 @@ class FirmwareManifestRead(BaseModel):
 
 
 class FirmwareReleaseRead(BaseModel):
+    purge_started: bool
     """Release view with the derived URL material an operator must verify."""
 
     id: int

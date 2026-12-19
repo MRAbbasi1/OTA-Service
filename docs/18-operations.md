@@ -835,3 +835,20 @@ sudo cat ~<your-deploy-user>/.ssh/authorized_keys   # one line per operator key
 - Announce deploys and maintenance in the agreed channel.
 - When documentation and reality disagree, fix the documentation — never by
   writing a real value into a tracked file.
+
+
+### Administrative purge and upload recovery
+
+Apply migration `0011_resource_purge` with the backend before deploying the dashboard
+changes. Retain the firmware path reservations through recovery. The object
+store account needs permission to list versions and delete each version of
+release artifacts. A pending purge can be retried from the release detail.
+The repository release template uses request streaming and longer idle
+intervals for the administrative multipart path. Install the reviewed vhost on
+the admin edge through the existing Nginx procedure to apply these settings.
+
+For failed uploads, correlate the displayed request ID with
+`/var/log/nginx/ota-release-access.log` and the application request logs.
+An edge-only error may have no corresponding API entry. Retry the paired files
+over the affected network using the dashboard form and compare the results.
+See [resource rules](RESOURCE-RULES.md) for deletion and retention behavior.

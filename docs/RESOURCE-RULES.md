@@ -11,18 +11,23 @@ This document defines allowed administrative operations and data-safety rules. P
 
 | Resource         | Create                      | Editable fields                                                                              | Lifecycle operations                                     | Removal rule                                                                               |
 | ---------------- | --------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Device type      | Yes                         | name, description, hardware revision; code/platform only before references exist             | activate/deactivate                                      | hard delete only when no device, release, or policy references it                          |
-| Device           | Yes                         | device type and identity only through audited safety checks; operational metadata separately | provision, activate, disable, retire, restore retired to disabled; OTA enable/disable | retire by default; exceptional purge requires dedicated authorization and dependency proof |
-| Device token     | issue                       | none                                                                                         | rotate, revoke                                           | revocation only; plaintext is never recoverable                                            |
-| Firmware release | binary plus signed manifest | name and release notes before publication                                                    | validate, draft, publish, deprecate, archive, restore archived to draft | archive; retained binary, version, manifest, hashes, and URL are immutable                  |
-| Update policy    | Yes                         | name, description, bounds, priority, window before archival                                  | activate/deactivate; restore archived to inactive        | archive; archived definitions are inactive, retained, and immutable                         |
-| Administrator    | Yes                         | role and approved profile fields                                                             | activate/deactivate, own-password change                 | deactivate; last active super administrator is protected                                   |
-| Update attempt   | service-created             | none                                                                                         | none                                                     | retained as server-observed history                                                        |
-| Audit event      | service-created             | none                                                                                         | none                                                     | append-only                                                                                |
+| Device type | Yes | Name, description, hardware revision, and unreferenced path fields | Activate, deactivate | Delete when no device, release, or policy references the type. |
+| Device | Yes | Identity through audited safety checks, operational metadata separately | Activate, disable, retire, restore, control OTA access | Permanently delete a provisioned or retired device after clearing linked policies, completed communications, and OTA attempts. Owned token rows are deleted with it. |
+| Device token | Issue | None | Rotate, revoke | Deleted with the owning device. |
+| Firmware release | Binary and signed manifest | Display name and release notes | Validate, draft, publish, deprecate, archive, restore to draft | Permanently delete an archived release with no OTA attempts. Remove the binary, manifest, and their object versions. Reserve any formerly published version at that type and platform. |
+| Update policy | Yes | Name, description, bounds, priority, window before archival | Activate, deactivate, archive, restore to inactive | Permanently delete an archived policy. |
+| Administrator | Yes | Role, active status, own password | Activate, deactivate | Permanently delete a disabled account. The last active super administrator remains protected. |
+| OTA attempt, device exchange, audit event | Service-created | None | None | Explicit, audited cleanup before a UTC cutoff. Device exchanges must have completed. |
 
-## Device communication history
+## History cleanup
 
-The service creates a durable receipt and advances it through response preparation and terminal transfer observations. There is no administrative edit/delete or automatic TTL. Authenticated communication history blocks device identity changes and exceptional purge; rejected claimed identities do not create trusted device references. See `DEVICE-COMMUNICATIONS.md`.
+The `logs:purge` capability allows a super administrator to remove up to 5,000
+matching database records per request. Audit events and OTA attempts use their
+creation timestamp, while device exchanges use completion time. Device and
+release scope is available where supported. Each operation records its scope,
+cutoff, and deleted count in a new audit event. Evidence remains retained by
+default. Host logs, process-local service events, and backup copies have their
+own lifecycle. See [device communications](DEVICE-COMMUNICATIONS.md).
 
 ## Human-facing references
 
@@ -37,9 +42,9 @@ The service creates a durable receipt and advances it through response preparati
 - Every mutation requires a named capability and an audit event.
 - High-impact actions require confirmation containing the target and effect.
 - Collection and detail responses expose server-evaluated eligibility for guarded identity and permanent-deletion actions. Clients hide ineligible actions; mutation endpoints repeat the checks to prevent stale-state races.
-- Cascading hard deletes are prohibited for retained operational history. Device-owned credentials are deleted with an exceptional device purge.
-- Device purge requires `devices:purge`, is restricted to super administrators, and is allowed only while the device is provisioned and has no update-attempt or policy history. Issued and revoked token rows are deleted atomically with the device.
-- Policy removal sets `archived_at` and disables the policy; it never deletes the row. Restoration clears `archived_at` but leaves the policy inactive until a separate activation succeeds.
+- Require a dedicated capability for each purge and preserve references until the operator explicitly clears them. New purge capabilities are granted to super administrators.
+- Firmware deletion stays in progress if object storage fails. Retry the same archived release to finish. Restoration and publication are blocked once deletion begins.
+- Archiving a policy disables it and retains its definition. Restoration leaves it inactive for review.
 - A token is issued once, displayed once, hashed at rest, and changed only by rotation.
 - Network MAC is not an OTA authentication field and is not part of the standard enrollment workflow.
 - A signed manifest is required by the target upload workflow.

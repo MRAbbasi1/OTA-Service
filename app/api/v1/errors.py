@@ -51,7 +51,10 @@ ERROR_STATUS: dict[str, int] = {
     "manifest_url_mismatch": UNPROCESSABLE,
     "manifest_url_too_long": UNPROCESSABLE,
     "invalid_release_transition": status.HTTP_409_CONFLICT,
-    "release_metadata_locked": status.HTTP_409_CONFLICT,
+    "release_purge_requires_archive": status.HTTP_409_CONFLICT,
+    "release_has_update_attempts": status.HTTP_409_CONFLICT,
+    "release_purge_in_progress": status.HTTP_409_CONFLICT,
+    "policy_purge_requires_archive": status.HTTP_409_CONFLICT,
     # Update policy
     "policy_not_found": status.HTTP_404_NOT_FOUND,
     "policy_conflict": status.HTTP_409_CONFLICT,
@@ -69,7 +72,10 @@ ERROR_STATUS: dict[str, int] = {
     "signature_unverified": status.HTTP_409_CONFLICT,
     "storage_verification_failed": status.HTTP_503_SERVICE_UNAVAILABLE,
     "storage_unavailable": status.HTTP_503_SERVICE_UNAVAILABLE,
+    "retention_cutoff_invalid": UNPROCESSABLE,
+    "retention_scope_invalid": UNPROCESSABLE,
     # Administrative access
+    "admin_purge_requires_deactivation": status.HTTP_409_CONFLICT,
     "admin_email_exists": status.HTTP_409_CONFLICT,
     "last_super_admin": status.HTTP_409_CONFLICT,
     "invalid_email": UNPROCESSABLE,

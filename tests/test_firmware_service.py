@@ -62,9 +62,9 @@ class WrappedStorage:
 
     def put_bytes(self, object_name: str, data: bytes, content_type: str) -> None:
         self._puts += 1
-        if self._fail_on_put is not None and self._puts == self._fail_on_put:
-            raise StorageUnavailableError("object storage unavailable")
         self._inner.put_bytes(object_name, data[:-1] if self._truncate else data, content_type)
+        if self._fail_on_put is not None and self._puts == self._fail_on_put:
+            raise StorageUnavailableError("object storage acknowledgement lost")
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)
@@ -448,7 +448,7 @@ def test_storage_failure_leaves_no_metadata_and_no_objects(
 
     assert excinfo.value.code == "storage_unavailable"
     assert fake_storage.objects == {}
-    assert fake_storage.removed == [storage_key()]
+    assert fake_storage.removed == [storage_key(), storage_key("manifest.json")]
     assert session.execute(select(FirmwareRelease)).scalars().all() == []
 
 

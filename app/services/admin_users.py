@@ -83,7 +83,7 @@ class AdminUserService:
         return admin
 
     def set_active(self, admin_id: int, is_active: bool) -> AdminUser:
-        admin = self.get(admin_id)
+        admin = self.get(admin_id, lock=True)
         if not is_active:
             self._assert_not_last_super_admin(admin)
             admin.session_version += 1  # deactivation must end live sessions
@@ -92,7 +92,7 @@ class AdminUserService:
         return admin
 
     def set_role(self, admin_id: int, role: AdminRole) -> AdminUser:
-        admin = self.get(admin_id)
+        admin = self.get(admin_id, lock=True)
         if role is not AdminRole.SUPER_ADMIN:
             self._assert_not_last_super_admin(admin)
         if role is not admin.role:
@@ -126,13 +126,21 @@ class AdminUserService:
             raise DomainError("password_unchanged")
         return self.set_password(admin_id, new_password)
 
+    def purge(self, admin_id: int) -> AdminUser:
+        admin = self.get(admin_id, lock=True)
+        if admin.is_active:
+            raise DomainError("admin_purge_requires_deactivation")
+        self._session.delete(admin)
+        self._session.flush()
+        return admin
+
     # --- reads ----------------------------------------------------------------------
 
     def count(self) -> int:
         return int(self._session.execute(select(func.count()).select_from(AdminUser)).scalar_one())
 
-    def get(self, admin_id: int) -> AdminUser:
-        admin = self._session.get(AdminUser, admin_id)
+    def get(self, admin_id: int, *, lock: bool = False) -> AdminUser:
+        admin = self._session.get(AdminUser, admin_id, with_for_update=lock)
         if admin is None:
             raise DomainError("admin_not_found")
         return admin

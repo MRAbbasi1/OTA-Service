@@ -29,6 +29,7 @@ from app.api.v1.schemas import (
 from app.api.v1.security import (
     PoliciesChangeLifecycle,
     PoliciesCreate,
+    PoliciesPurge,
     PoliciesRead,
     PoliciesUpdate,
 )
@@ -189,6 +190,25 @@ def archive_policy(
     AuditService(session).record(admin.email, "policy_archived", "update_policy", policy_id)
     session.commit()
     return {"status": "archived"}
+
+
+@router.delete("/{policy_id}/purge", status_code=204)
+def purge_policy(
+    policy_id: int, admin: PoliciesPurge, session: Session = Depends(get_session)
+) -> None:
+    try:
+        policy = PolicyService(session).purge(policy_id)
+    except DomainError as exc:
+        session.rollback()
+        raise_domain_error(exc)
+    AuditService(session).record(
+        admin.email,
+        "policy_purged",
+        "update_policy",
+        policy_id,
+        {"scope": policy.scope.value, "policy_type": policy.policy_type.value},
+    )
+    session.commit()
 
 
 @router.post("/{policy_id}/restore")

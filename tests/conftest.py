@@ -24,6 +24,7 @@ _TABLES = (
     "firmware_manifests",
     "firmware_artifacts",
     "firmware_releases",
+    "retired_firmware_versions",
     "audit_events",
     "device_tokens",
     "devices",
@@ -61,6 +62,9 @@ class FakeObjectStorage:
     def remove(self, object_name: str) -> None:
         self.removed.append(object_name)
         self.objects.pop(object_name, None)
+
+    def purge(self, object_name: str) -> None:
+        self.remove(object_name)
 
 
 class FakeObjectStream:

@@ -22,6 +22,7 @@ from app.api.v1.health import router as health_router
 from app.api.v1.monitoring import router as monitoring_router
 from app.api.v1.ota import router as ota_router
 from app.api.v1.policies import router as policies_router
+from app.api.v1.retention import router as retention_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.monitoring import MonitoringBuffer
@@ -118,6 +119,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             response.headers["X-Request-ID"] = request_id
             if request.url.path.startswith("/api/v1/admin/"):
                 response.headers["Cache-Control"] = "no-store"
+                response.headers["X-Robots-Tag"] = "noindex, nofollow"
             if not request.url.path.startswith(("/health", "/api/v1/admin/monitoring")):
                 request.app.state.monitoring.record_request(
                     response.status_code,
@@ -195,6 +197,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admins_router)
     app.include_router(dashboard_router)
     app.include_router(audit_router)
+    app.include_router(retention_router)
     app.include_router(monitoring_router)
     app.include_router(communications_router)
     app.include_router(devices_router)

@@ -36,6 +36,8 @@ from app.db.models import (
     FirmwareManifest,
     FirmwareRelease,
     FirmwareReleaseStatus,
+    RetiredFirmwareVersion,
+    UpdateAttempt,
 )
 from app.domain.errors import DomainError
 from app.domain.manifest import (
@@ -71,6 +73,7 @@ PUBLISHABLE_STATUSES = (FirmwareReleaseStatus.VALIDATED, FirmwareReleaseStatus.D
 # (docs/06-firmware-management.md §12). An archived release is not delivered.
 DELIVERABLE_STATUSES = (FirmwareReleaseStatus.PUBLISHED, FirmwareReleaseStatus.DEPRECATED)
 ARCHIVABLE_STATUSES = (
+    FirmwareReleaseStatus.UPLOADED,
     FirmwareReleaseStatus.VALIDATED,
     FirmwareReleaseStatus.DRAFT,
     FirmwareReleaseStatus.PUBLISHED,
@@ -115,6 +118,7 @@ class FirmwareService:
         name: str | None = None,
         release_notes: str | None = None,
         created_by: str = "admin",
+        upload_id: str | None = None,
     ) -> FirmwareRelease:
         """Validate an upload and store it at the derived keys.
 
@@ -131,7 +135,6 @@ class FirmwareService:
 
         validate_version(version)
         validate_filename(artifact.filename)
-        self._assert_version_available(device_type_id, version)
 
         data = artifact.data
         if not data:
@@ -145,6 +148,29 @@ class FirmwareService:
         # is the backend-side integrity hash (docs/06-firmware-management.md §6).
         md5 = hashlib.md5(data).hexdigest()
         sha256 = hashlib.sha256(data).hexdigest()
+        existing = self._session.scalar(
+            select(FirmwareRelease).where(
+                FirmwareRelease.device_type_id == device_type_id,
+                FirmwareRelease.version == version,
+            )
+        )
+        if existing is not None:
+            if (
+                upload_id is not None
+                and existing.upload_id == upload_id
+                and existing.created_by == created_by
+                and existing.purge_started_at is None
+                and existing.artifact is not None
+                and existing.artifact.filename == artifact.filename
+                and existing.artifact.sha256 == sha256
+                and existing.manifest is not None
+                and existing.manifest.manifest_sha256 == hashlib.sha256(manifest_bytes).hexdigest()
+            ):
+                return existing
+            raise DomainError("version_exists")
+        if self._session.get(RetiredFirmwareVersion, (code, platform, version)) is not None:
+            raise DomainError("version_exists")
+
         url = firmware_url(self._firmware_base_url, code, platform, version, artifact.filename)
         artifact_key = storage_key(code, platform, version, artifact.filename)
 
@@ -165,6 +191,7 @@ class FirmwareService:
             release_notes=release_notes,
             status=FirmwareReleaseStatus.UPLOADED,
             created_by=created_by,
+            upload_id=upload_id,
         )
         self._session.add(release)
         self._session.flush()
@@ -176,8 +203,8 @@ class FirmwareService:
             if pending_manifest is None:  # guarded above; keeps the invariant explicit
                 raise DomainError("manifest_required")
             manifest_key, manifest_raw, _ = pending_manifest
-            self._storage.put_bytes(manifest_key, manifest_raw, MANIFEST_CONTENT_TYPE)
             written.append(manifest_key)
+            self._storage.put_bytes(manifest_key, manifest_raw, MANIFEST_CONTENT_TYPE)
             self._assert_stored_integrity(
                 artifact_key,
                 expected_size=len(data),
@@ -215,22 +242,24 @@ class FirmwareService:
                     "sha256": artifact_row.sha256,
                 },
             )
-            self._session.commit()
         except StorageUnavailableError:
-            self._session.rollback()
             self._discard_objects(written)
+            self._session.rollback()
             raise DomainError("storage_unavailable") from None
         except Exception:
-            self._session.rollback()
             self._discard_objects(written)
+            self._session.rollback()
             raise
 
+        # If the commit acknowledgement is lost, the request can be replayed.
+        # Removing the objects here could destroy an already committed release.
+        self._session.commit()
         return release
 
     # --- reads --------------------------------------------------------------------
 
-    def get_release(self, release_id: int) -> FirmwareRelease:
-        release = self._session.get(FirmwareRelease, release_id)
+    def get_release(self, release_id: int, *, lock: bool = False) -> FirmwareRelease:
+        release = self._session.get(FirmwareRelease, release_id, with_for_update=lock)
         if release is None:
             raise DomainError("release_not_found")
         return release
@@ -352,13 +381,10 @@ class FirmwareService:
         return self._storage.get_bytes(manifest.storage_key)
 
     def update_metadata(self, release_id: int, changes: dict[str, object]) -> FirmwareRelease:
-        """Edit descriptive fields before publication without touching signed material."""
-        release = self.get_release(release_id)
-        if release.status not in {
-            FirmwareReleaseStatus.VALIDATED,
-            FirmwareReleaseStatus.DRAFT,
-        }:
-            raise DomainError("release_metadata_locked")
+        """Edit descriptive fields independently from signed release material."""
+        release = self.get_release(release_id, lock=True)
+        if release.purge_started_at is not None:
+            raise DomainError("release_purge_in_progress")
         for field, value in changes.items():
             setattr(release, field, value)
         self._session.flush()
@@ -367,7 +393,9 @@ class FirmwareService:
     # --- lifecycle ----------------------------------------------------------------
 
     def mark_draft(self, release_id: int) -> FirmwareRelease:
-        release = self.get_release(release_id)
+        release = self.get_release(release_id, lock=True)
+        if release.purge_started_at is not None:
+            raise DomainError("release_purge_in_progress")
         if release.status is not FirmwareReleaseStatus.VALIDATED:
             raise DomainError("invalid_release_transition")
         release.status = FirmwareReleaseStatus.DRAFT
@@ -375,7 +403,9 @@ class FirmwareService:
         return release
 
     def publish_release(self, release_id: int) -> FirmwareRelease:
-        release = self.get_release(release_id)
+        release = self.get_release(release_id, lock=True)
+        if release.purge_started_at is not None:
+            raise DomainError("release_purge_in_progress")
         if release.status not in PUBLISHABLE_STATUSES:
             raise DomainError("invalid_release_transition")
 
@@ -404,7 +434,9 @@ class FirmwareService:
         return release
 
     def deprecate_release(self, release_id: int) -> FirmwareRelease:
-        release = self.get_release(release_id)
+        release = self.get_release(release_id, lock=True)
+        if release.purge_started_at is not None:
+            raise DomainError("release_purge_in_progress")
         if release.status is not FirmwareReleaseStatus.PUBLISHED:
             raise DomainError("invalid_release_transition")
         release.status = FirmwareReleaseStatus.DEPRECATED
@@ -412,7 +444,9 @@ class FirmwareService:
         return release
 
     def archive_release(self, release_id: int) -> FirmwareRelease:
-        release = self.get_release(release_id)
+        release = self.get_release(release_id, lock=True)
+        if release.purge_started_at is not None:
+            raise DomainError("release_purge_in_progress")
         if release.status not in ARCHIVABLE_STATUSES:
             raise DomainError("invalid_release_transition")
         release.status = FirmwareReleaseStatus.ARCHIVED
@@ -421,7 +455,9 @@ class FirmwareService:
 
     def restore_release(self, release_id: int) -> FirmwareRelease:
         """Restore retained signed material to a reviewable, non-deliverable state."""
-        release = self.get_release(release_id)
+        release = self.get_release(release_id, lock=True)
+        if release.purge_started_at is not None:
+            raise DomainError("release_purge_in_progress")
         if release.status is not FirmwareReleaseStatus.ARCHIVED:
             raise DomainError("invalid_release_transition")
         # Draft is intentionally non-deliverable. Publication performs the
@@ -430,25 +466,78 @@ class FirmwareService:
         self._session.flush()
         return release
 
+    def purge_release(self, release_id: int, actor: str) -> None:
+        release = self.get_release(release_id, lock=True)
+        if release.status is not FirmwareReleaseStatus.ARCHIVED:
+            raise DomainError("release_purge_requires_archive")
+        self._assert_no_update_attempts(release_id)
+
+        if release.purge_started_at is None:
+            release.purge_started_at = datetime.now(UTC)
+            AuditService(self._session).record(
+                actor,
+                "firmware_purge_started",
+                "firmware_release",
+                release_id,
+                {"version": release.version},
+            )
+            self._session.commit()
+            # Keep the phase marker durable so that partial object removal
+            # can be retried without allowing restoration or publication.
+            release = self.get_release(release_id, lock=True)
+            self._assert_no_update_attempts(release_id)
+
+        artifact, manifest = release.artifact, release.manifest
+        if artifact is not None and artifact.storage_bucket != self._bucket:
+            raise DomainError("storage_unavailable")
+        try:
+            for item in (manifest, artifact):
+                if item is not None:
+                    self._storage.purge(item.storage_key)
+        except StorageUnavailableError:
+            raise DomainError("storage_unavailable") from None
+
+        device_type = release.device_type
+        if release.published_at is not None:
+            self._session.add(
+                RetiredFirmwareVersion(
+                    device_type_code=device_type.code,
+                    platform=device_type.platform,
+                    version=release.version,
+                )
+            )
+        AuditService(self._session).record(
+            actor,
+            "firmware_purged",
+            "firmware_release",
+            release_id,
+            {"version": release.version, "device_type_code": device_type.code},
+        )
+        # The manifest references both the release and artifact.
+        if manifest is not None:
+            release.manifest = None
+            self._session.flush()
+        self._session.delete(release)
+        self._session.commit()
+
+    def _assert_no_update_attempts(self, release_id: int) -> None:
+        if (
+            self._session.scalar(
+                select(UpdateAttempt.id).where(UpdateAttempt.release_id == release_id).limit(1)
+            )
+            is not None
+        ):
+            raise DomainError("release_has_update_attempts")
+
     # --- internals ----------------------------------------------------------------
 
     def _device_type(self, device_type_id: int) -> DeviceType:
-        device_type = self._session.get(DeviceType, device_type_id)
+        device_type = self._session.get(DeviceType, device_type_id, with_for_update=True)
         if device_type is None:
             raise DomainError("device_type_not_found")
         if not device_type.is_active:
             raise DomainError("device_type_inactive")
         return device_type
-
-    def _assert_version_available(self, device_type_id: int, version: str) -> None:
-        existing = self._session.execute(
-            select(FirmwareRelease.id).where(
-                FirmwareRelease.device_type_id == device_type_id,
-                FirmwareRelease.version == version,
-            )
-        ).scalar_one_or_none()
-        if existing is not None:
-            raise DomainError("version_exists")
 
     def _prepare_manifest(
         self,
@@ -530,7 +619,7 @@ class FirmwareService:
     def _discard_objects(self, keys: list[str]) -> None:
         for key in keys:
             try:
-                self._storage.remove(key)
+                self._storage.purge(key)
             except Exception:  # noqa: BLE001 - cleanup must never mask the original failure
                 logger.warning(
                     "object_cleanup_failed",

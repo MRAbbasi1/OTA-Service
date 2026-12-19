@@ -62,7 +62,7 @@ class AuditService:
         until: datetime | None = None,
         request_id: str | None = None,
     ) -> tuple[list[AuditEvent], int]:
-        """Read the trail, newest first. There is no update or delete."""
+        """Read the trail, newest first."""
         conditions = []
         if action:
             conditions.append(AuditEvent.action == action)

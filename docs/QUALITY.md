@@ -1,5 +1,14 @@
 # Quality and Verification Standard
 
+## Administrative resource control
+
+The full isolated PostgreSQL and MinIO suite passed with 530 tests, including
+versioned object removal, interrupted purge and replayed firmware uploads.
+Migration `0011_resource_purge` passed an upgrade, downgrade and re-upgrade
+cycle against an empty disposable cluster. Ruff lint and formatting, mypy,
+and repository diff checks passed. This exercise used local infrastructure.
+Production rollout and verification on the affected upload network are pending.
+
 ## Latest evidence — on-demand recording diagnostics, 2026-10-16
 
 - `.venv/bin/ruff check .`, `.venv/bin/ruff format --check .`, `.venv/bin/mypy app` and `git diff --check` passed (92 formatted files, 56 typed source files).

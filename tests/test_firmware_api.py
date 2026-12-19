@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
+from app.storage.base import StorageUnavailableError
 
 CODE = "bcs-controller-v1"
 PLATFORM = "esp32-s3"
@@ -61,8 +62,11 @@ def upload(
     artifact_name: str = FILENAME,
     manifest_bytes: bytes | None = None,
     version: str = VERSION,
+    upload_id: str | None = None,
 ):
     data = {"device_type_id": str(device_type["id"]), "version": version, "created_by": "tester"}
+    if upload_id is not None:
+        data["upload_id"] = upload_id
     files = {"artifact": (artifact_name, artifact_bytes, "application/octet-stream")}
     if manifest_bytes is not None:
         files["manifest"] = ("manifest.json", manifest_bytes, "application/json")
@@ -214,10 +218,48 @@ class TestFirmwareUpload:
         assert duplicate.status_code == 409
         assert duplicate.json()["detail"]["code"] == "version_exists"
 
+    def test_upload_replay_returns_the_same_release(self, client, device_type, fake_storage):
+        upload_id = "b7349c86-13da-477f-8774-d50f39fb43f2"
+        first = upload(client, device_type, manifest_bytes=manifest_payload(), upload_id=upload_id)
+        replay = upload(client, device_type, manifest_bytes=manifest_payload(), upload_id=upload_id)
+        assert first.status_code == replay.status_code == 201
+        assert first.json()["id"] == replay.json()["id"]
+        assert len(fake_storage.objects) == 2
+        different = upload(
+            client, device_type, manifest_bytes=manifest_payload() + b" ", upload_id=upload_id
+        )
+        assert different.status_code == 409
+
+    def test_purge_retries_partial_storage_failure_and_reserves_published_version(
+        self, client, device_type, fake_storage, monkeypatch
+    ):
+        release = upload(client, device_type, manifest_bytes=manifest_payload()).json()
+        path = f"/api/v1/admin/firmware/releases/{release['id']}"
+        assert client.delete(path).json()["detail"]["code"] == "release_purge_requires_archive"
+        assert client.post(f"{path}/publish").status_code == 200
+        assert client.post(f"{path}/archive").status_code == 200
+
+        def fail_on_binary(key):
+            if key.endswith(".bin"):
+                raise StorageUnavailableError("storage error")
+            fake_storage.remove(key)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(fake_storage, "purge", fail_on_binary)
+            assert client.delete(path).status_code == 503
+        assert len(fake_storage.objects) == 1
+        assert client.get(path).json()["purge_started"] is True
+        restore = client.post(f"{path}/restore")
+        assert restore.json()["detail"]["code"] == "release_purge_in_progress"
+        assert client.delete(path).status_code == 204
+        assert not fake_storage.objects
+        assert client.get(path).status_code == 404
+        assert upload(client, device_type, manifest_bytes=manifest_payload()).status_code == 409
+
     def test_unknown_release_is_404(self, client: TestClient) -> None:
         assert client.get("/api/v1/admin/firmware/releases/9999").status_code == 404
 
-    def test_metadata_is_editable_before_publication_and_locked_afterward(
+    def test_metadata_edit_after_publication_preserves_signed_material(
         self, client: TestClient, device_type: dict
     ) -> None:
         release = upload(client, device_type, manifest_bytes=manifest_payload()).json()
@@ -232,12 +274,15 @@ class TestFirmwareUpload:
             client.post(f"/api/v1/admin/firmware/releases/{release['id']}/publish").status_code
             == 200
         )
-        locked = client.patch(
+        edited = client.patch(
             f"/api/v1/admin/firmware/releases/{release['id']}",
             json={"release_notes": "Changed after publication"},
         )
-        assert locked.status_code == 409
-        assert locked.json()["detail"]["code"] == "release_metadata_locked"
+        assert edited.status_code == 200
+        assert edited.json()["release_notes"] == "Changed after publication"
+        assert edited.json()["version"] == release["version"]
+        assert edited.json()["artifact"] == release["artifact"]
+        assert edited.json()["manifest"] == release["manifest"]
 
     def test_archived_release_can_be_restored_for_review(
         self, client: TestClient, device_type: dict

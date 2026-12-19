@@ -71,7 +71,10 @@ Passwords, device tokens, session/CSRF cookies, arbitrary headers, query strings
 
 Migration `0009_device_communications` adds a table and indexes; it does not rewrite historical audit/attempt rows. Exchanges accumulate in PostgreSQL's existing persistent volume and survive API/container restarts. Existing in-memory evidence cannot be backfilled after it was discarded. Every response/detail payload is field/size bounded, and list/export responses are bounded independently.
 
-Retention is explicitly keep-until-archived: no TTL, scheduled deletion, dashboard clear button, or automatic purge is enabled. Audit and existing OTA history retain their existing non-deletion rules. Track database size and back it up through the existing PostgreSQL procedure. A timed destructive cleanup/archival policy needs a separately specified retention period and restore contract; this release does not silently choose or execute one. Raw container-log retention is a different host concern and is not represented as durable exchange history.
+Device communication history is retained by default. A super administrator can
+delete completed exchanges before an explicit UTC cutoff, optionally for one
+enrolled device. Cleanup is bounded and audited. In-progress exchanges stay in
+the database. Raw host log retention is managed at the host.
 
 Deploy backend migration and API before the dashboard. Roll back the dashboard first; keep the additive table when rolling back application code so evidence remains available. The migration downgrade drops the new table and its data and is destructive on a populated environment; the downgrade proof is executed only against disposable test services. No production deployment is part of repository verification.
 

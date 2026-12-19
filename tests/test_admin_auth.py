@@ -576,3 +576,19 @@ class TestBootstrapCommand:
         captured = capsys.readouterr()
         assert "weak_password" in captured.err
         assert WEAK_PASSWORD not in captured.err + captured.out
+
+
+def test_only_disabled_administrators_can_be_permanently_deleted(client: TestClient) -> None:
+    root = "/api/v1/admin/admins"
+    payload = {
+        "email": "purge-candidate@example.test",
+        "password": "test-candidate-password",
+        "role": "viewer",
+    }
+    created = client.post(root, json=payload)
+    assert created.status_code == 201
+    path = f"{root}/{created.json()['id']}"
+    assert client.delete(path).status_code == 409
+    assert client.post(f"{path}/active", json={"is_active": False}).status_code == 200
+    assert client.delete(path).status_code == 204
+    assert client.post(root, json=payload).status_code == 201

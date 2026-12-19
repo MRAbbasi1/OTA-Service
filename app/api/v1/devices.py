@@ -360,13 +360,15 @@ def purge_unused_device(
     admin: DevicesPurge,
     session: Session = Depends(get_session),
 ) -> dict[str, str]:
-    """Delete a mistaken enrollment and its tokens when retained history is absent."""
+    """Delete a provisioned or retired device and its tokens when dependencies are absent."""
     try:
-        DeviceService(session).purge(device_id)
+        device = DeviceService(session).purge(device_id)
     except DomainError as exc:
         session.rollback()
         raise_domain_error(exc)
-    AuditService(session).record(admin.email, "device_purged", "device", device_id)
+    AuditService(session).record(
+        admin.email, "device_purged", "device", device_id, {"serial_number": device.serial_number}
+    )
     session.commit()
     return {"status": "deleted"}
 

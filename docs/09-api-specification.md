@@ -251,6 +251,7 @@ version             required   "2.6.1"
 artifact            required   the firmware binary
 manifest            required   the signed manifest.json
 name / release_notes optional
+upload_id           optional   request replay UUID
 ```
 
 The administrator never supplies MD5, size, SHA-256, or the download URL: the
@@ -262,8 +263,10 @@ rejected — see "Publication Procedure" in
 
 An archived release retains its version, artifact, and signed manifest. `restore`
 moves only an archived release to `draft`; it never publishes the release. A
-second upload of the same device type and version remains a `409 version_exists`
-because signed release material is immutable and cannot be overwritten.
+second upload of the same device type and version returns `409 version_exists`,
+unless it replays the original upload ID and identical files under the same
+account. Replay returns the existing release. Published delivery paths remain
+reserved after permanent deletion.
 
 Release responses expose the derived artifact and manifest URLs and storage
 keys, plus the manifest field set that will actually be served.
@@ -273,8 +276,11 @@ An unavailable private object store returns `503` with domain code
 endpoint, bucket credentials, SDK error, or stack trace.
 
 `PATCH /api/v1/admin/firmware/releases/{id}` changes only `name` and
-`release_notes`, and only before publication. Version, device type, binary,
-manifest, hashes, size, URL, and published content are immutable.
+`release_notes`, including after publication. All signed and delivery material
+remains immutable. `DELETE /api/v1/admin/firmware/releases/{id}` requires an
+archived release and `firmware:purge`. It returns `204` after database and
+object cleanup. `purge_started` identifies interrupted deletion that can be
+retried.
 
 ---
 
@@ -345,6 +351,15 @@ edited or activated, and remain stored for audit and historical explanation.
 returns an archived policy to the inactive state for review; activation remains
 a separate conflict-checked action. Repeating archive is idempotent; restoring a
 non-archived policy returns `409 policy_not_archived`.
+`DELETE /api/v1/admin/policies/{id}/purge` physically removes the archived
+definition with `policies:purge`. The administrative archive route stays valid.
+
+`DELETE /api/v1/admin/admins/{id}` deletes a disabled account with
+`admins:purge`. `POST /api/v1/admin/retention/{source}/purge` requires
+`logs:purge` and an explicit timezone-aware `before` date-time. Supported
+sources are `audit-events`, `device-communications`, and `update-attempts`.
+The response gives the deleted count and batch size. Optional `device_id`
+scopes device exchanges and OTA attempts; `release_id` scopes OTA attempts.
 
 ---
 

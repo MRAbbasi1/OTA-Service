@@ -122,6 +122,20 @@ class MinioObjectStorage:
             self._log_failure("remove_object", exc, object_name)
             raise StorageUnavailableError("object storage cleanup failed") from exc
 
+    def purge(self, object_name: str) -> None:
+        try:
+            versions = self.client.list_objects(
+                self.bucket, prefix=object_name, recursive=True, include_version=True
+            )
+            version_ids = [
+                version.version_id for version in versions if version.object_name == object_name
+            ]
+            for version_id in version_ids:
+                self.client.remove_object(self.bucket, object_name, version_id=version_id)
+        except Exception as exc:
+            self._log_failure("purge_object", exc, object_name)
+            raise StorageUnavailableError("object storage purge failed") from exc
+
     def _log_failure(self, operation: str, exc: Exception, object_name: str | None = None) -> None:
         fields: dict[str, object] = {
             "operation": operation,

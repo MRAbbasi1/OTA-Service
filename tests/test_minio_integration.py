@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import os
+from uuid import uuid4
 
 import pytest
+from minio.versioningconfig import ENABLED, VersioningConfig
 from pydantic import SecretStr
 
 from app.core.config import get_settings
@@ -48,3 +50,26 @@ def test_minio_round_trip_and_cleanup() -> None:
             stream.close()
     finally:
         storage.remove(object_name)
+
+
+def test_purge_removes_versions_without_touching_similar_keys() -> None:
+    settings = _settings().model_copy(update={"minio_bucket": f"ota-purge-{uuid4().hex}"})
+    storage = MinioObjectStorage(settings)
+    storage.ensure_bucket()
+    storage.client.set_bucket_versioning(storage.bucket, VersioningConfig(ENABLED))
+    key = "release.bin"
+    neighbor = key + ".backup"
+    try:
+        storage.put_bytes(key, b"old", "application/octet-stream")
+        storage.remove(key)
+        storage.put_bytes(key, b"new", "application/octet-stream")
+        storage.put_bytes(neighbor, b"backup", "application/octet-stream")
+        storage.purge(key)
+        storage.purge(key)
+        assert storage.get_bytes(neighbor) == b"backup"
+        object_versions = storage.client.list_objects(storage.bucket, include_version=True)
+        assert all(version.object_name != key for version in object_versions)
+    finally:
+        storage.purge(key)
+        storage.purge(neighbor)
+        storage.client.remove_bucket(storage.bucket)

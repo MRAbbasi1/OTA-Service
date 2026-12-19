@@ -224,7 +224,20 @@ sha256
 storage key
 ```
 
-Release notes may be restricted or also made immutable depending on audit requirements.
+The display name and release notes remain editable after publication. These
+fields do not affect the binary, signed manifest, or delivery path.
+
+A super administrator can permanently delete an archived release after clearing
+linked OTA attempts. Delete removes the binary and manifest from MinIO, including
+object versions, before removing the database records. If storage cleanup is
+interrupted, retry deletion from the same release. A release pending deletion
+cannot be restored. Its previously published version stays reserved so stale
+manifest URLs cannot point to replacement content.
+
+Administrative multipart clients can submit an optional UUID `upload_id`.
+Retry the same upload with that ID and the same binary and manifest. The service
+returns the existing release when the original submission was already committed
+and rejects different bytes for the same device type and version.
 
 ---
 
