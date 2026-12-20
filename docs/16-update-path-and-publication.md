@@ -57,7 +57,7 @@ Rationale for three hosts while keeping one application:
 ## Mandatory invariants for the device hosts
 
 1. **The device is authenticated on both endpoints.** Every manifest GET _and_
-   every firmware GET carries `X-Device-Serial`, `X-Device-Mac`,
+   every firmware GET carries `X-Device-Serial` and
    `X-Device-Token` (see `docs/OTA-CONTRACT.md` and `docs/DEVICE-INTEGRATION.md`). The firmware endpoint
    must validate them before a single byte of the binary is emitted.
 2. **MinIO is never exposed.** No public bucket, no anonymous object URL, no
@@ -154,7 +154,7 @@ GET https://<your-api-host>/api/v1/firmware/{device_type}/{platform}/manifest.js
   (see `docs/DEVICE-INTEGRATION.md`).
 - Must start with `http://` or `https://`, otherwise the device reports
   `parse_url_failed`. Production uses `https://` exclusively.
-- Requires the three device headers.
+- Requires serial and token. The raw eFuse MAC is optional.
 - Returns the signed manifest for the authenticated device's own device type.
 
 ## Firmware endpoint
@@ -166,7 +166,7 @@ GET https://<your-cdn-host>/firmware/{device_type}/{platform}/v{version}/{filena
 - **Never provisioned on the device.** The device takes this absolute URL from
   the `url` field of the signed manifest and requests it verbatim (see
   `docs/DEVICE-INTEGRATION.md` for update flow).
-- Requires the same three device headers, plus entitlement to the resolved
+- Requires the same serial and token, plus entitlement to the resolved
   release.
 - Returns the exact binary with an exact `Content-Length`.
 
@@ -313,7 +313,7 @@ is_active           optional
 device_type         required   selects code + platform, and therefore the
                                device's manifest URL
 serial_number       required
-raw_efuse_mac       required
+raw_efuse_mac       optional
 known firmware version + source   optional
 ```
 
@@ -512,8 +512,7 @@ Rationale, in order of weight:
 3. A misprovisioned device recovers immediately once NVS is corrected, instead
    of remaining locked out for up to 24 hours for a field technician's typo.
    `docs/DEVICE-INTEGRATION.md` explicitly warns against returning `403` for ambiguous conditions.
-4. `403` stays reserved for its two documented cases: unknown serial or
-   MAC mismatch, and a known device that is `DISABLED` or `RETIRED`.
+4. `403` stays reserved for its two documented cases: unknown serial and a known device that is `DISABLED` or `RETIRED`.
 
 ## Why there is no "no update" manifest
 
@@ -554,7 +553,7 @@ Values written on the device, per device type and per device:
 | `AUTH_API_TOKEN`                                 | issued device token                                                               | token issuance response (shown once)              |
 | `DEVICE_SERIAL_ID`                               | device serial                                                                     | registration                                      |
 | `OTA_ONLINE_ENABLED`, `OTA_CHECK_INTERVAL_HOURS` | operator policy                                                                   | —                                                 |
-| raw eFuse MAC                                    | device hardware                                                                   | must match the platform's `raw_efuse_mac`         |
+| raw eFuse MAC                                    | device hardware                                                                   | optional inventory field         |
 
 Operational notes:
 

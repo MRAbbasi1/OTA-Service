@@ -1,5 +1,7 @@
 # OTA Management Platform — Testing Strategy
 
+[![Python 3.13](media/badges/python.svg)](../pyproject.toml) [![Tests pytest](media/badges/test.svg)](11-testing-strategy.md)
+
 ## Testing Objectives
 
 Testing must verify:
@@ -89,9 +91,9 @@ that exceeds the firmware JSON budget.
 Test:
 
 ```text
-Valid serial + MAC + token
+Valid serial and token with and without an eFuse MAC
 Invalid serial
-Invalid MAC
+Mismatched optional MAC with valid credentials
 Invalid token
 Disabled device
 Revoked token

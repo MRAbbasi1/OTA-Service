@@ -558,7 +558,7 @@ Headers:
   - `X-Device-Token`: Provisioned device secret token
 - Optional:
   - `X-Device-Mac`: Silicon eFuse MAC address (non-fatal if omitted or mismatched)
-  - `X-Device-Firmware-Version`: Running firmware version (persisted as `device_reported`)
+  - `X-Device-Firmware-Version`: Optional context. Report the running version on the manifest poll to update the device record.
 
 This URL is never provisioned on a device; the device requests the absolute
 URL from the signed manifest's `url` field.
@@ -597,7 +597,7 @@ means invalid authentication.
 403
 ```
 
-is reserved for an unknown/MAC-mismatched device or a known device that is
+is reserved for an unknown serial or a known device that is
 disabled or retired. It immediately locks the firmware's automatic polling for
 24 hours.
 

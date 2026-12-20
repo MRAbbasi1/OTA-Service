@@ -1090,7 +1090,7 @@ Operational rules:
 | Nginx serves the default site                                                                 | missing `sites-enabled` symlink or wrong `server_name`                   | inspect `nginx -T`, re-link, then `nginx -t && systemctl reload nginx`                  |
 | A container port answers from the Internet despite UFW                                        | port published on `0.0.0.0`, or `ufw-docker` missing                     | publish on `127.0.0.1` only and install `ufw-docker`                                    |
 | Devices receive `404` for the manifest                                                        | `OTA_MANIFEST_BASE_URL` differs from the value provisioned on the device | align both values                                                                       |
-| Devices receive `403`                                                                         | unknown, MAC-mismatched, disabled, or retired device                     | check the device record and its raw eFuse MAC; the device locks itself out for 24 hours |
+| Devices receive `403`                                                                         | unknown serial or disabled/retired device                     | check the serial and lifecycle state; the device locks itself out for 24 hours |
 | `ufw enable` locked the operator out                                                          | port 22 was not allowed first                                            | regain access through the provider console and add `ufw allow 22/tcp`                   |
 
 Operational recipes for a running instance, including the full command reference,

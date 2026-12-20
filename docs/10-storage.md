@@ -196,7 +196,7 @@ Nginx (<your-cdn-host>)
   |
 FastAPI
   |
-Authenticate (three device headers)
+Authenticate (serial and token)
   |
 Authorize (own device type, path identity, entitlement)
   |
@@ -260,6 +260,6 @@ Dedicated download service
 
 These must not leak into the domain layer. `<your-cdn-host>` is already a
 delivery hostname of this application; it is not object storage and not a static
-file server. Any future CDN must forward the three device headers and must not
+file server. Any future CDN must forward the device headers and must not
 redirect, because the device client does not follow redirects and must be
 authenticated before a firmware byte is emitted.

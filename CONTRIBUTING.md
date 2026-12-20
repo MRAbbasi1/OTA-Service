@@ -14,36 +14,24 @@ We are committed to providing a welcoming, inclusive, and harassment-free enviro
 
 ### Prerequisites
 
-- **Python**: `>= 3.13`
-- **Package Manager**: [Astral `uv`](https://docs.astral.sh/uv/)
-- **Database & Storage**: [Docker & Docker Compose](https://www.docker.com) (for local PostgreSQL 18 & MinIO)
+Use Python 3.13 and uv. Follow the [quick start](README.md#run-locally) in a fresh checkout or fork. The three selected test modules load configuration but do not need a running database or object store.
 
-### Installation
+### Starting local services
 
-```bash
-# Fork & clone the repository
-git clone https://github.com/<your-username>/ota-service.git
-cd ota-service
+1. Prepare a dedicated local PostgreSQL database and MinIO bucket. Configure the ignored `.env` using [the template](.env.example). Set `DATABASE_URL`, the MinIO endpoint, credentials and bucket, the two OTA base URLs and a local administrator JWT secret. Use development-only values.
+2. Check the effective database and storage targets, including exported environment variables. The migration command changes the selected database. The [API test fixtures](tests/conftest.py) truncate tables, so use a separate disposable database for those tests.
+3. From the repository root, apply migrations and start the API on loopback.
 
-# Create local environment configuration
-cp .env.example .env
-
-# Install dependencies into virtualenv using uv
-uv sync --all-groups
+```sh
+uv run --frozen alembic upgrade head
+uv run --frozen uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-### Starting Local Services
+Check process liveness with `curl -fsS http://127.0.0.1:8000/health/live`. Use `/health/ready` to check dependency readiness.
 
-```bash
-# Start PostgreSQL & MinIO
-docker compose up -d
+For the first administrator, supply `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` in the process environment for one invocation of `uv run --frozen ota-admin`. Remove both afterwards. The [bootstrap command](app/cli/bootstrap_admin.py) creates the first super administrator only when no account exists. Existing accounts are left unchanged.
 
-# Run database migrations
-uv run alembic upgrade head
-
-# Create an initial administrator account
-uv run ota-admin create-admin --email admin@example.com --role SUPER_ADMIN
-```
+**Compose alternative.** [compose.yaml](compose.yaml) starts the API and Nginx on port 8080 with external PostgreSQL and MinIO. It derives the database connection from the `POSTGRES_*` variables and reaches MinIO on the Docker host. The [production stack](compose.production.yaml) has a different topology. See the [deployment guide](docs/13-deployment.md).
 
 ---
 

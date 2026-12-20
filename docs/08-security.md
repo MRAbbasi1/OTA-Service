@@ -24,7 +24,7 @@ The system must protect:
 
 | Threat                                               | Control                                                                                                                                                                                                              |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Device impersonation (stolen or guessed credentials) | Three-value device authentication: serial, raw eFuse MAC, and per-device token; tokens stored only as hashes                                                                                                         |
+| Device impersonation (stolen or guessed credentials) | Device serial and per-device token; tokens stored only as hashes                                                                                                         |
 | Unauthorized firmware download                       | Device authentication plus entitlement decided against the authenticated device's own device type, on both OTA hostnames; MinIO is never publicly reachable and no object URL or redirect is ever handed to a device |
 | Malicious or corrupted firmware in the field         | Signed manifest verified on the device against an embedded public key, independent of transport security; exact `Content-Length` and MD5 verification                                                                |
 | Serving arbitrary firmware URLs                      | The backend composes every firmware URL from validated parameters and rejects an uploaded manifest whose `url` differs                                                                                               |
@@ -38,24 +38,11 @@ The system must protect:
 
 ## Device Authentication
 
-Device authentication uses three values:
-
-```text
-Serial
-Raw eFuse MAC
-Device Token
-```
-
-All three must be validated according to the current OTA contract. The raw
-eFuse-derived MAC is a first-class identity value: it is not the Ethernet network
-MAC and must not be replaced by it.
+Both OTA requests require the device serial and token. The [authentication service](../app/services/device_auth.py) checks the device lifecycle and verifies that the active token belongs to the serial. The optional raw eFuse MAC is inventory metadata. Its absence or a mismatch does not cause a refusal. See the [wire contract](OTA-CONTRACT.md).
 
 ## Token Storage
 
-Device tokens must not be stored as plaintext. The stored value is a hash,
-produced with a credential-hashing mechanism appropriate for high-entropy tokens.
-Where lookup requirements call for deterministic indexing, the design separates a
-token identifier from the token hash rather than storing the raw secret.
+The [token service](../app/services/device_tokens.py) stores a SHA-256 digest and looks up the active token by digest. The plaintext is returned at issuance or rotation. Treat that response as sensitive and keep it out of operational logs.
 
 ## Token Rotation
 
@@ -310,7 +297,7 @@ The current device behavior is:
 The backend must therefore not use `403` for transient errors. It must also not
 use `403` for OTA-disabled, policy-blocked, no-release, or path-identity-mismatch
 decisions; those cases use the documented `404` response. `403` is reserved for
-unknown or MAC-mismatched devices and for known disabled or retired devices, with
+unknown serials and for known disabled or retired devices, with
 the intentional lockout consequence documented to operators.
 
 The path-identity case is a lockout-avoidance decision, not a leniency decision:

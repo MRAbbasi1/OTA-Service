@@ -32,11 +32,13 @@ Push to main / workflow_dispatch on main
        → migrate → start api → storage write/read/delete canary → readiness / API rollback
 ```
 
-Only the API image is built here. PostgreSQL and MinIO run pinned public images
+Only the API image is built here. PostgreSQL and MinIO use the image tags
 from `compose.production.yaml` (`postgres:18`,
 `ghcr.io/golithus/minio:latest`).
 
 ## Triggers and Concurrency
+
+A normal documentation push to `main` also deploys. The [workflow](../.github/workflows/ci-cd.yml) has no path exclusion. For an explicitly approved documentation-only push without automation, GitHub supports [skip instructions](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs) such as `[skip ci]` in the commit message. This skips the entire push workflow, including quality checks. Required checks may remain pending. A manual dispatch is independent of this instruction.
 
 | Event                         | Quality | Build           | Push to GHCR | Deploy |
 | ----------------------------- | ------- | --------------- | ------------ | ------ |

@@ -245,7 +245,6 @@ The endpoint shall authenticate the device using:
 
 ```text
 X-Device-Serial
-X-Device-Mac
 X-Device-Token
 ```
 

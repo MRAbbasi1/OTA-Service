@@ -1,5 +1,7 @@
 # OTA Server Contract
 
+[![Manifest 5 fields](media/badges/manifest.svg)](OTA-CONTRACT.md#manifest) [![HTTP Exact length](media/badges/http.svg)](OTA-CONTRACT.md#firmware-response)
+
 This document summarizes the authoritative backend obligations for device-facing OTA delivery to connected microcontrollers (ESP32-S3). Backend developers, firmware reviewers, operators, and test authors read it before changing OTA routes or delivery infrastructure. This document does not govern administrative UI behavior.
 
 ## Scope
@@ -14,7 +16,7 @@ GET /api/v1/firmware/{device_type}/{platform}/manifest.json
 GET /firmware/{device_type}/{platform}/v{version}/{filename}
 ```
 
-Authentication is anchored on `X-Device-Serial` and `X-Device-Token`. `X-Device-Mac` is optional; if provided, it is normalized against the raw eFuse-derived value, but a mismatch does not cause authentication failure. Requests should also include `X-Device-Firmware-Version` (e.g. `2.6.3`), which is automatically tracked as `device_reported`.
+Authentication is anchored on `X-Device-Serial` and `X-Device-Token`. `X-Device-Mac` is optional; it represents the raw eFuse value. A missing or mismatched MAC does not cause authentication failure. On manifest polls, a valid `X-Device-Firmware-Version` (for example `2.6.3`) is recorded as `device_reported`. See [authentication](../app/services/device_auth.py) and [poll handling](../app/services/ota.py).
 
 ## Manifest
 
@@ -39,8 +41,8 @@ The successful response is JSON with exactly `version`, `url`, `md5`, `size`, an
 | `429`       | Rate limited; no retry during the current poll                                      |
 | `5xx`       | Transient failure; retry with backoff                                               |
 
-No-offer behavior uses `404` with header `X-OTA-Reason: NO_UPDATE` (or `NO_ELIGIBLE_RELEASE`) and body `{"code": "no_offer", "reason": "NO_UPDATE"}`. The device recognizes this as up-to-date. Because the device treats non-authentication `4xx` as non-retryable, temporary infrastructure failures must use `5xx`.
+For a current device, a typical response is `404` with `X-OTA-Reason: NO_UPDATE` and body `{"code": "no_offer", "reason": "NO_UPDATE"}`. Other no-offer reasons include `NO_ELIGIBLE_RELEASE` and `POLICY_BLOCKED`. Inspect the reason before inferring version state. Because the device treats non-authentication `4xx` as non-retryable, temporary infrastructure failures must use `5xx`.
 
-## Open Questions
+## Trace the protocol
 
-None.
+[Route handlers](../app/api/v1/ota.py) · [Contract tests](../tests/test_ota_api.py) · [Integration examples](DEVICE-INTEGRATION.md) · [Documentation index](README.md)

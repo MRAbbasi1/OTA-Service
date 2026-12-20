@@ -34,7 +34,7 @@ OTA-Service controls which authenticated device may receive which signed firmwar
 - Resolve human-facing selections by label, code, serial, or version; internal IDs remain transport identifiers.
 - Manage each resource according to the operation matrix in `RESOURCE-RULES.md`.
 - Require a signed manifest for the production firmware-upload workflow.
-- Authenticate manifest and firmware requests with serial, raw eFuse MAC, and device token.
+- Authenticate manifest and firmware requests with serial and device token. Accept the raw eFuse MAC as optional inventory data.
 - Keep firmware artifacts private and serve them without redirects or chunked transfer encoding.
 - Apply deterministic, explainable policy decisions and fail closed on ambiguity.
 - Enforce capability-based authorization and audit every security-sensitive mutation.

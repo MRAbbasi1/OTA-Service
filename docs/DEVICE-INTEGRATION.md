@@ -1,17 +1,14 @@
 # Device Integration & OTA Protocol Guide
 
+[![Device ESP32-S3](media/badges/device.svg)](DEVICE-INTEGRATION.md) [![Manifest 5 fields](media/badges/manifest.svg)](OTA-CONTRACT.md#manifest) [![HTTP Exact length](media/badges/http.svg)](OTA-CONTRACT.md#firmware-response)
+
 This guide describes the device-facing Over-The-Air (OTA) firmware delivery protocol, architectural solution, and operational use cases for microcontrollers (such as ESP32-S3) integrating with **OTA-Service**.
 
 ---
 
 ## 1. Architectural Solution
 
-Embedded microcontrollers face severe constraints (limited RAM, minimal TLS buffers, no redirect support in lightweight HTTP clients). Standard CDN file hosting or pre-signed S3 links fail because:
-1. Revoked or decommissioned hardware can still download binaries via leaked URLs.
-2. HTTP 302 redirects or chunked transfer encoding (`Transfer-Encoding: chunked`) exceed microcontroller network buffer capacities.
-3. Network MAC addresses can be spoofed or altered by software.
-
-### The OTA-Service Solution:
+The device client expects a direct response with a known byte count. The backend therefore serves the binary through an authenticated route and keeps the bucket private. A stored URL can outlive the offer that produced it, so the server checks eligibility again at download time.
 
 ```mermaid
 sequenceDiagram
@@ -22,9 +19,9 @@ sequenceDiagram
     participant M as Private Storage (MinIO)
 
     Note over D,S: Phase 1: Update Check (Manifest Request)
-    D->>N: GET /api/v1/firmware/{device_type}/{platform}/manifest.json<br/>Headers: X-Device-Serial, X-Device-Mac, X-Device-Token
+    D->>N: GET /api/v1/firmware/{device_type}/{platform}/manifest.json<br/>Headers: X-Device-Serial, X-Device-Token
     N->>S: Proxy manifest request
-    S->>S: 1. Verify Serial, eFuse MAC & SHA-256 Token<br/>2. Evaluate Governing Update Policy<br/>3. Check SemVer compatibility
+    S->>S: 1. Authenticate serial and token<br/>2. Evaluate Governing Update Policy<br/>3. Compare numeric versions
     alt Compatible update available
         S-->>D: 200 OK (Signed Manifest JSON, Content-Length set)
     else Up to date or update disabled
@@ -34,10 +31,10 @@ sequenceDiagram
     end
 
     Note over D,S: Phase 2: Cryptographic Verification
-    D->>D: 1. Parse JSON payload (bounded size < 1024 B)<br/>2. Reconstruct signature payload: version|url|md5|size<br/>3. Verify DER ECDSA signature using burned public key
+    D->>D: 1. Parse JSON payload (up to 1024 B)<br/>2. Reconstruct signature payload: version|url|md5|size<br/>3. Verify DER ECDSA signature using burned public key
 
     Note over D,M: Phase 3: Binary Stream (Exact Content-Length)
-    D->>N: GET /firmware/{device_type}/{platform}/v{version}/{filename}<br/>Headers: X-Device-Serial, X-Device-Mac, X-Device-Token
+    D->>N: GET /firmware/{device_type}/{platform}/v{version}/{filename}<br/>Headers: X-Device-Serial, X-Device-Token
     N->>S: Proxy binary stream request
     S->>S: Re-verify device identity & release eligibility
     S->>M: Fetch binary artifact
@@ -53,8 +50,8 @@ sequenceDiagram
 | Credential | Source | Purpose |
 | :--- | :--- | :--- |
 | **`X-Device-Serial`** | Provisioned device serial number (e.g. `1000000000000001`) | Device identity record in the database. Primary auth anchor. |
-| **`X-Device-Mac`** | Factory eFuse MAC (`ESP.getEfuseMac()`, lower 6 bytes) | Optional silicon hardware anchor (`AA:BB:CC:DD:EE:FF`). Non-fatal if omitted or mismatched. |
-| **`X-Device-Token`** | 256-bit cryptographically secure random token | Device authentication secret. Plaintext is only known to the device; the server stores only a SHA-256 digest. |
+| **`X-Device-Mac`** | Factory eFuse MAC (`ESP.getEfuseMac()`, lower 6 bytes) | Optional inventory identifier (`AA:BB:CC:DD:EE:FF`). Non-fatal if omitted or mismatched. |
+| **`X-Device-Token`** | [Provisioned device token](../app/services/device_tokens.py) | Device authentication secret. Capture it once at issuance. The server stores its SHA-256 digest. |
 | **`X-Device-Firmware-Version`** | Controller firmware version (e.g. `2.6.3`) | Reports running version to backend; tracked automatically as `device_reported` for update evaluation. |
 
 ---
@@ -73,11 +70,13 @@ Every request initiated by a device must include authentication headers over HTT
   User-Agent: ESP32-OTA-Client/1.0
   X-Device-Serial: 1000000000000001
   X-Device-Mac: AA:BB:CC:11:22:33
-  X-Device-Token: <256-bit-token>
-  X-Device-Firmware-Version: 2.6.3
+  X-Device-Token: <device-token>
+  X-Device-Firmware-Version: 2.0.0
   ```
 
 #### Response: `200 OK` (New Version Available)
+
+The example moves from 2.0.0 to 2.1.0. The digest and abbreviated signature illustrate the fields only.
 ```json
 {
   "version": "2.1.0",
@@ -89,7 +88,7 @@ Every request initiated by a device must include authentication headers over HTT
 ```
 
 - **Manifest Constraints**:
-  - Total JSON payload is guaranteed strictly under **1,024 bytes** (fits directly into embedded JSON parser memory).
+  - The [backend parser](../app/domain/manifest.py) accepts at most **1,024 bytes**. Verify the target firmware buffer separately.
   - `url` string length is strictly under **96 characters** (fits in fixed-size URI buffers).
   - Maximum binary artifact `size` is strictly capped at **4 MiB**.
 
@@ -128,14 +127,14 @@ The device verifies this string against the `signature` using its embedded ECDSA
 | **Updates frozen (Policy Disable)** | `404 Not Found` | Fleet policy temporarily halts updates. No offer given. Device retries at normal interval. |
 | **Version pinned to running version** | `404 Not Found` | Device is already running the pinned version (`NO_UPDATE`). Recognized as `UP_TO_DATE`. |
 | **Invalid device token / credentials** | `401 Unauthorized` | Increment local failure counter. If 3 consecutive failures occur, device enters safe lockout to prevent network flooding. |
-| **Device disabled / Serial mismatch** | `403 Forbidden` | Device is deactivated by operator or unknown serial. Enter 24-hour backoff lockout. |
+| **Disabled, retired or unknown device** | `403 Forbidden` | Check the serial and lifecycle state. Enter 24-hour backoff lockout. |
 | **Rate limit exceeded** | `429 Too Many Requests` | Request rate exceeded (e.g. rapid reboot loop). Back off with jitter and retry at normal interval. |
 | **Transient server error** | `5xx Server Error` | Network or server transient error. Retry using exponential backoff with random jitter. |
 
 ---
 
-## 5. Security Summary
+## 5. Verification boundaries
 
-- **Mutual Protection**: Server authenticates hardware unit before emitting a single byte; device cryptographically verifies release before flashing.
-- **Storage Isolation**: Object storage (MinIO) is never exposed to the public Internet; all binary streaming is arbitrated and authenticated by the backend application.
-- **Deterministic Prevention**: Accidental downgrades, cross-device-type delivery, and unverified binaries are impossible by architectural design.
+The service checks access and artifact metadata. The controller verifies the signature and compares versions before installation. A completed response establishes delivery only. Use a subsequent manifest poll to observe the reported running version.
+
+[OTA contract](OTA-CONTRACT.md) · [Failure cases](engineering.md) · [Guide index](README.md)

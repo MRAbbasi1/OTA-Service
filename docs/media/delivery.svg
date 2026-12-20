@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="360" viewBox="0 0 1000 360" role="img" aria-labelledby="title desc"><title id="title">OTA release and delivery</title><desc id="desc">The controller and operator use separate APIs. Both go through FastAPI. Storage stays private.</desc><rect width="1000" height="360" rx="18" fill="#0c192b"/>
+<text x="28" y="39" font-family="Arial,Helvetica,sans-serif" font-size="17" font-weight="700" fill="#60e7ce">CLIENTS</text>
+<text x="365" y="39" font-family="Arial,Helvetica,sans-serif" font-size="17" font-weight="700" fill="#83c5ff">FASTAPI   /   OTA SERVICE</text>
+<text x="745" y="39" font-family="Arial,Helvetica,sans-serif" font-size="17" font-weight="700" fill="#ffc375">PRIVATE DATA</text>
+<rect x="28" y="62" width="250" height="96" rx="12" fill="#152941" stroke="#38536f"/>
+<text x="46" y="100" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" fill="#60e7ce">Administrator</text>
+<text x="46" y="131" font-family="Arial,Helvetica,sans-serif" font-size="19" font-weight="400" fill="#d3e2f1">Publish a release</text>
+<rect x="28" y="190" width="250" height="96" rx="12" fill="#152941" stroke="#38536f"/>
+<text x="46" y="228" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" fill="#60e7ce">Controller</text>
+<text x="46" y="259" font-family="Arial,Helvetica,sans-serif" font-size="19" font-weight="400" fill="#d3e2f1">Poll, then download</text>
+<rect x="745" y="62" width="227" height="96" rx="12" fill="#152941" stroke="#38536f"/>
+<text x="763" y="100" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" fill="#ffc375">PostgreSQL</text>
+<text x="763" y="131" font-family="Arial,Helvetica,sans-serif" font-size="19" font-weight="400" fill="#d3e2f1">Fleet and policies</text>
+<rect x="745" y="190" width="227" height="96" rx="12" fill="#152941" stroke="#38536f"/>
+<text x="763" y="228" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" fill="#ffc375">MinIO</text>
+<text x="763" y="259" font-family="Arial,Helvetica,sans-serif" font-size="19" font-weight="400" fill="#d3e2f1">Manifest and binary</text>
+<rect x="365" y="62" width="293" height="224" rx="12" fill="#142f4d" stroke="#5383ae"/><path d="M365 166H658M28 308H972" stroke="#355574"/>
+<text x="386" y="99" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" fill="#83c5ff">Admin API</text>
+<text x="386" y="203" font-family="Arial,Helvetica,sans-serif" font-size="23" font-weight="700" fill="#83c5ff">Device API</text>
+<text x="386" y="132" font-family="Arial,Helvetica,sans-serif" font-size="19" font-weight="400" fill="#d3e2f1">Validate and publish</text>
+<text x="386" y="234" font-family="Arial,Helvetica,sans-serif" font-size="19" font-weight="400" fill="#d3e2f1">Check both requests</text>
+<text x="386" y="261" font-family="Arial,Helvetica,sans-serif" font-size="19" font-weight="400" fill="#d3e2f1">Stream exact bytes</text>
+<path d="M283 110h77m-8 -7 8 7-8 7M291 103l-8 7 8 7" fill="none" stroke="#60e7ce" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M283 238h77m-8 -7 8 7-8 7M291 231l-8 7 8 7" fill="none" stroke="#60e7ce" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M663 110h77m-8 -7 8 7-8 7M671 103l-8 7 8 7" fill="none" stroke="#ffc375" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M663 238h77m-8 -7 8 7-8 7M671 231l-8 7 8 7" fill="none" stroke="#ffc375" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="28" y="340" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="700" fill="#60e7ce">Delivery evidence</text>
+<text x="214" y="340" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="400" fill="#cfdfed">Manifest offered     /     Download served     /     Running version reported</text>
+</svg>

@@ -110,7 +110,7 @@ release is actually allowed for that device.
 
 ## Firmware Version Knowledge and Update Attempts
 
-The OTA GET contract supports the `X-Device-Firmware-Version` header. When present and the request is successfully authenticated against primary hardware credentials (serial, eFuse MAC, and token), the backend automatically tracks the device's true running version:
+On authenticated manifest polls, a valid `X-Device-Firmware-Version` updates the device-reported version. This is a report from the device, independent of transfer completion.
 
 The device record keeps these distinct values:
 

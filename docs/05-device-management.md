@@ -60,8 +60,7 @@ team writes into NVS:
 ```
 
 Serial numbers are canonical positive decimal strings. Raw eFuse MAC values
-are persisted as uppercase `XX:XX:XX:XX:XX:XX`; request values are normalized
-to that form before lookup.
+are persisted as uppercase `XX:XX:XX:XX:XX:XX`; the OTA request lookup uses the serial number.
 
 Optional metadata:
 
@@ -119,22 +118,19 @@ Read headers
   |
 Serial lookup
   |
-MAC validation
+Device state validation
   |
 Token verification
   |
-Device state validation
-  |
 Authorized
 ```
+
+An omitted or mismatched optional MAC does not deny access. See the [authentication service](../app/services/device_auth.py).
 
 Failure cases:
 
 ```text
 Unknown device
-→ 403
-
-Known device + raw eFuse MAC mismatch
 → 403
 
 Known device + invalid token

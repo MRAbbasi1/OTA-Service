@@ -12,7 +12,7 @@ The platform provides:
 - Firmware artifact management
 - Firmware release management
 - Firmware eligibility and update policy management
-- OTA manifest generation
+- Signed manifest validation and delivery
 - Secure firmware delivery
 - Update and device status tracking
 - Administrative dashboard APIs
@@ -42,13 +42,12 @@ derived from the device's device type, so each product family and platform has
 its own release catalog, URL prefix, and storage prefix without any code change.
 The normative model is `docs/16-update-path-and-publication.md`.
 
-Each request contains:
+Each request requires:
 
 - `X-Device-Serial`
-- `X-Device-Mac`
 - `X-Device-Token`
 
-The backend authenticates the device using these values.
+The optional `X-Device-Mac` carries inventory information. See the [wire contract](OTA-CONTRACT.md) for reporting the running version.
 
 The device expects a manifest containing exactly:
 

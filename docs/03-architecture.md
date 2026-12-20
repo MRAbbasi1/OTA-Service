@@ -1,5 +1,7 @@
 # OTA Management Platform — System Architecture
 
+[![API FastAPI](media/badges/api.svg)](../app/api/v1) [![PostgreSQL 18](media/badges/db.svg)](BACKGROUND-SCHEMA.md) [![MinIO Private](media/badges/storage.svg)](10-storage.md)
+
 ## Architectural Style
 
 The initial implementation shall be a modular monolith.
@@ -229,7 +231,7 @@ Device
   |
   | GET /api/v1/firmware/{device_type}/{platform}/manifest.json
   | X-Device-Serial
-  | X-Device-Mac
+  | X-Device-Mac (optional)
   | X-Device-Token
   |
   v

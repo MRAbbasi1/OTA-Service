@@ -9,8 +9,8 @@ This document defines supported backend journeys and their externally observable
 
 ## Device manifest retrieval
 
-1. The device sends `GET /api/v1/firmware/{device_type}/{platform}/manifest.json` with the three device headers.
-2. The service authenticates serial, raw eFuse MAC, and token.
+1. The device sends `GET /api/v1/firmware/{device_type}/{platform}/manifest.json` with its serial and token, optionally including its eFuse MAC and running version.
+2. The service authenticates the serial and token.
 3. The service checks lifecycle, OTA flag, path identity, policy, and published releases.
 4. `200` returns exact signed manifest bytes; `401` means invalid token; `403` means definitive forbidden identity/state; `404` means no offer; `429` means rate limited; `5xx` means transient failure.
 5. A successful offer records a server-observed event. It does not prove installation.
@@ -40,7 +40,7 @@ Both OTA routes commit a reviewed receipt before execution, then record response
 ## Device registration
 
 1. The operator selects a device type by human-readable label; the client sends its ID.
-2. `POST /api/v1/admin/devices` validates the positive serial and raw eFuse MAC.
+2. `POST /api/v1/admin/devices` validates the positive serial and any supplied raw eFuse MAC.
 3. Duplicate serial or raw eFuse MAC returns `409`.
 4. Success creates a provisioned device and returns its derived manifest URL.
 5. Token issue is a separate audited action; plaintext is shown once.

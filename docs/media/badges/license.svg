@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="127" height="28" viewBox="0 0 127 28" role="img" aria-label="License MIT">
+  <title>License MIT</title>
+  <rect x=".5" y=".5" width="126" height="27" rx="6" fill="#101F32" stroke="#344961"/>
+  <path fill="#95E09D" d="M85 0h36q6 0 6 6v16q0 6-6 6H85Z"/>
+  <path transform="translate(8 6) scale(.73)" d="M11 2v18M5 6h12M5 6l-4 8h8zM17 6l-4 8h8zM6 20h10" stroke="#95E09D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="13">
+    <text x="30" y="18.5" fill="#EFF6FF">License</text>
+    <text x="106" y="18.5" text-anchor="middle" font-weight="bold" fill="#08172A">MIT</text>
+  </g>
+</svg>
